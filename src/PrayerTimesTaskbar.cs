@@ -272,6 +272,7 @@ namespace PrayerTimesTaskbar
             famB = LoadFamily(pfcB, "Tajawal-Bold.ttf");
             LoadSettings();
             RepairStartup();
+            ReadTheme();
             H = S(48);
             Relayout();
             BuildMenu();
@@ -318,6 +319,7 @@ namespace PrayerTimesTaskbar
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == Program.ShowMessage && userHidden) { userHidden = false; SaveSettings(); Sync(); } // the app was opened again
+            if (m.Msg == 0x1A && tray != null) { bool was = light; ReadTheme(); if (light != was && Visible) Render(); } // Windows settings changed
             base.WndProc(ref m);
         }
 
@@ -590,7 +592,7 @@ namespace PrayerTimesTaskbar
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.Clear(Color.Transparent);
-                    using (SolidBrush br = new SolidBrush(Color.FromArgb(240, 240, 240))) g.FillEllipse(br, 3, 3, 26, 26);
+                    using (SolidBrush br = new SolidBrush(light ? Color.FromArgb(40, 40, 40) : Color.FromArgb(240, 240, 240))) g.FillEllipse(br, 3, 3, 26, 26);
                     g.CompositingMode = CompositingMode.SourceCopy;
                     using (SolidBrush cut = new SolidBrush(Color.Transparent)) g.FillEllipse(cut, 10, 0, 24, 24);
                 }
@@ -852,6 +854,28 @@ namespace PrayerTimesTaskbar
         // ------------------------------------------------ drawing
         static readonly SolidBrush Ink = new SolidBrush(Color.White), InkDim = new SolidBrush(Color.FromArgb(170, 255, 255, 255)),
                                    Shade = new SolidBrush(Color.FromArgb(100, 0, 0, 0)), ShadeDim = new SolidBrush(Color.FromArgb(66, 0, 0, 0));
+        bool light; // the taskbar is light, so write in dark
+
+        void ReadTheme()
+        {
+            bool was = light;
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                    light = k != null && Int(k, "SystemUsesLightTheme", 0) != 0;
+            }
+            catch { light = false; }
+            if (light == was) return;
+            ApplyTheme();
+            if (tray != null) { Icon old = tray.Icon; tray.Icon = MakeIcon(); if (old != null) old.Dispose(); }
+        }
+
+        void ApplyTheme()
+        {
+            Color c = light ? Color.FromArgb(26, 26, 26) : Color.White;
+            Ink.Color = c; InkDim.Color = Color.FromArgb(light ? 190 : 170, c);
+            listFocus = -1;
+        }
 
         void Txt(Graphics g, string s, Font f, bool dim, RectangleF r, StringFormat sf)
         {
@@ -859,7 +883,7 @@ namespace PrayerTimesTaskbar
             float cy = r.Y + r.Height / 2f;
             r = new RectangleF(r.X, cy - S(30), r.Width, S(60));
             RectangleF sh = r; sh.Offset(0, Math.Max(1, sc));
-            g.DrawString(s, f, dim ? ShadeDim : Shade, sh, sf);
+            if (!light) g.DrawString(s, f, dim ? ShadeDim : Shade, sh, sf);
             g.DrawString(s, f, dim ? InkDim : Ink, r, sf);
         }
 
