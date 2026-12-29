@@ -43,7 +43,7 @@ namespace PrayerTimesTaskbar
         [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
         [DllImport("user32.dll")] public static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref POINT pd, ref SIZE sz, IntPtr src, ref POINT ps, int key, ref BLEND b, int flags);
-        [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
         [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
         [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
@@ -263,7 +263,7 @@ namespace PrayerTimesTaskbar
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             Text = "Prayer Times Taskbar";
-            using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) sc = g.DpiX / 96f;
+            sc = TaskbarScale();
             famM = LoadFamily(pfcM, "Tajawal-Medium.ttf");
             famB = LoadFamily(pfcB, "Tajawal-Bold.ttf");
             LoadSettings();
@@ -550,6 +550,17 @@ namespace PrayerTimesTaskbar
             return r;
         }
 
+        static float TaskbarScale()
+        {
+            try
+            {
+                uint d = N.GetDpiForWindow(N.FindWindow("Shell_TrayWnd", null));
+                if (d > 0) return d / 96f;
+            }
+            catch (EntryPointNotFoundException) { } // before Windows 10 1607
+            using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96f;
+        }
+
         // Where the widget goes. Kept free of Windows calls so it can be tested.
         // tray is empty (R = L) when it was not found.
         internal static Rectangle Spot(N.RECT tr, N.RECT tray, Rectangle screen, int pos, int w, float sc)
@@ -596,6 +607,13 @@ namespace PrayerTimesTaskbar
             if (!IsHandleCreated || headless) return;
             N.RECT tr = TaskbarRect();
             lastTr = tr;
+            float now = TaskbarScale();
+            if (now != sc) // display scale changed: redraw sharp at the new size
+            {
+                if (pos >= 0) pos = (int)Math.Round(pos * now / sc);
+                sc = now;
+                Relayout();
+            }
             Rectangle p = Target(tr);
             H = p.Height;
             N.SetWindowPos(Handle, N.TOPMOST, p.X, p.Y, W, H, N.NOACTIVATE);
@@ -932,7 +950,6 @@ namespace PrayerTimesTaskbar
             using (Mutex m = new Mutex(true, "PrayerTimesTaskbar_SingleInstance", out created))
             {
                 if (!created) return;
-                try { N.SetProcessDPIAware(); } catch { }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Bar b = new Bar();
