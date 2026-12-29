@@ -1,114 +1,111 @@
 <div align="center">
 
-<img src="docs/images/hero.png" alt="Prayer Times Taskbar: prayer times in the Windows taskbar" width="100%">
+<img src="docs/images/hero.png" alt="Saff showing prayer times in the Windows taskbar" width="100%">
 
-# Prayer Times Taskbar
+# Saff (صفّ)
 
-**Prayer times that live in your Windows taskbar.**<br>
-A tiny, offline widget: one 150 KB file, no installer, no internet.
+**Prayer times, in line on your taskbar.**<br>
+A tiny, offline Windows widget that shows prayer times in the taskbar.
 
-[**⬇ Download for Windows**](https://github.com/0xZHRA/prayer-times-taskbar/releases/latest/download/PrayerTimesTaskbar.zip)
-&nbsp;·&nbsp; [Website](https://0xzhra.github.io/prayer-times-taskbar/)
+[**Download for Windows**](https://github.com/0xZHRA/saff/releases/latest/download/Saff.zip)
+&nbsp;·&nbsp; [Website](https://0xzhra.github.io/saff/)
 &nbsp;·&nbsp; [العربية](README.ar.md)
 
-![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-2b3a3d)
-![Size](https://img.shields.io/badge/size-150%20KB-2b3a3d)
-![Offline](https://img.shields.io/badge/internet-not%20needed-2b3a3d)
-![License](https://img.shields.io/badge/license-MIT-2b3a3d)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%2F%2011-6B1F2A)
+![Size: 97 KB](https://img.shields.io/badge/size-97%20KB-6B1F2A)
+![Works offline](https://img.shields.io/badge/internet-not%20needed-6B1F2A)
+![MIT license](https://img.shields.io/badge/license-MIT-6B1F2A)
+
+<sub>Formerly "Prayer Times Taskbar" ([how to upgrade](#upgrading-from-prayer-times-taskbar)).</sub>
 
 </div>
 
----
-
-**Quick jump:** [⬇ Download](https://github.com/0xZHRA/prayer-times-taskbar/releases/latest/download/PrayerTimesTaskbar.zip) · [Install](#install-2-minutes-no-technical-steps) · [Features](#features) · [Timer](#how-the-timer-works) · [Performance](#performance) · [Accuracy](#accuracy) · [Build](#build-from-source)
-
-## Why
-
-I use Windows all day and kept picking up my phone just to check the next prayer. The taskbar is always on screen and mostly empty, so the prayer times went there. It's clean Arabic text in the gap next to your apps, with no window and no clutter.
-
 ## Features
 
-- **Lives in the taskbar.** It sits in the empty space on the left (or next to the tray icons) and never covers your desktop.
-- **Countdown, then count-up.** It counts down to the next prayer. When the adhan time arrives, it counts **up** for 30 minutes so you can see how long it has been, then moves on to the next prayer.
-- **1, 2 or 3 prayers.** Fewer prayers means bigger text.
-- **Clean Arabic type.** Uses [Tajawal](https://fonts.google.com/specimen/Tajawal), built into the exe, so nothing gets installed.
-- **Umm al-Qura times.** Uses the calculation method behind Saudi Arabia's official calendar, worked out on your PC. No internet and no tracking.
-- **Hides in fullscreen.** Games and videos stay clean.
-- **Tray menu** for city, size, position, start with Windows and exit. Drag the widget to move it along the taskbar.
-- **Friday aware.** Dhuhr shows as **الجمعة** on Fridays.
+- **1, 2 or 3 prayers.** Fewer prayers means bigger text. You can hide the previous prayer.
+- **16 Saudi cities.** Dhahran, Khobar, Dammam, Jubail, Al-Ahsa, Riyadh, Makkah, Madinah, Jeddah, Taif, Buraydah, Hail, Tabuk, Abha, Jazan and Najran.
+- **Offline.** Times are calculated on your PC. There is no network code.
+- **Movable.** Drag it along the taskbar if it covers something, then lock it in place.
+- **Easy to hide.** Click the Saff icon next to the clock. It also hides for fullscreen apps on the same monitor.
+- **Small details.** The text is dark on a light taskbar. On Fridays, Dhuhr shows as الجمعة.
+
+The interface is in Arabic only for now.
 
 ## How the timer works
 
-<img src="docs/images/timer.png" alt="Countdown before the prayer, count-up for 30 minutes after, then the next prayer" width="100%">
+<img src="docs/images/timer.png" alt="Counts down before the prayer, up for 30 minutes after the adhan, then moves to the next prayer" width="100%">
 
-| When | Shows | Example |
-|---|---|---|
-| Before a prayer | Time **left**, with hours | `0:09:29` |
-| Adhan time arrives | Time **since** the adhan, in minutes | `08:12` |
-| 30 minutes after | Moves to the next prayer and counts down again | `0:57:54` |
+It counts down to the next prayer, then up for 30 minutes after the adhan, then moves on. Sunrise never counts up. Click the widget to switch between the timer and a clock.
 
-Sunrise (الشروق) isn't a prayer, so it never counts up. Click the widget to switch between the timer and a clock.
+<img src="docs/images/sizes.png" alt="The widget with three, two and one prayers" width="100%">
 
-<img src="docs/images/sizes.png" alt="Show one, two or three prayers" width="100%">
+## Install
 
-## Install (2 minutes, no technical steps)
+You need Windows 10 or 11.
 
-1. [Download the zip](https://github.com/0xZHRA/prayer-times-taskbar/releases/latest/download/PrayerTimesTaskbar.zip), right-click it, and choose **Extract All**.
-2. Move `PrayerTimesTaskbar.exe` somewhere permanent (for example a folder on your Desktop).
-3. Double-click it. If Windows shows *"Windows protected your PC"*, click **More info** → **Run anyway**. This appears because the app isn't code-signed, which costs money for a solo project. The full source is in this repo if you want to check it or build it yourself.
-4. Right-click the widget → **التشغيل مع ويندوز** so it starts with Windows.
+1. [Download the zip](https://github.com/0xZHRA/saff/releases/latest/download/Saff.zip), right-click it and choose **Extract All**.
+2. Move `Saff.exe` to a permanent folder and open it.
+3. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**. This appears because the app is not code-signed.
+4. **Choose your city:** right-click the widget, then **المدينة** (City). The default is Dhahran.
+5. To start it with Windows, right-click the widget and tick **التشغيل مع ويندوز**.
 
-To remove it: right-click → **خروج**, then delete the exe.
+It starts at the left end of a centred Windows 11 taskbar (the right end on Arabic Windows), otherwise beside the tray icons.
+
+## Upgrading from Prayer Times Taskbar
+
+Do steps 1 to 3 above. Saff copies your old settings and startup entry, and closes the old version. Then you can delete `PrayerTimesTaskbar.exe`.
+
+## Remove it
+
+1. Right-click the widget and untick **التشغيل مع ويندوز**.
+2. Right-click it again and choose **خروج** (Exit).
+3. Delete `Saff.exe`.
+
+Your settings stay in `HKCU\Software\Saff` in the registry and are safe to delete.
 
 ## Performance
 
-Measured on Windows 11 with an Intel Core i7-12700H, the widget showing 3 prayers. Full method in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
-
 | | |
 |---|---|
-| Download size | **150 KB** (one exe, font included) |
-| Start-up to visible | **110–175 ms** |
-| CPU, steady state | **0.4 % of one core** (0.02 % of the whole CPU) |
-| Memory (private) | **~24 MB** |
-| Threads / GDI objects | 6 / 28 |
-| Network | **none, ever** |
-| Writes to disk | none (settings live in `HKCU\Software\PrayerTimesTaskbar`) |
+| App | 97 KB, one file, fonts included |
+| Download | 52 KB |
+| Start-up | about 0.3 s |
+| CPU | about 0.1% of one core |
+| Memory | 23 MB private |
+
+Measured on Windows 11 with an Intel Core i7-12700H. See [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ## Accuracy
 
-Times are calculated with the **Umm al-Qura** method: Fajr at 18.5°, Asr by the standard (Shafi'i) shadow rule, and Isha 90 minutes after Maghrib (120 in Ramadan). I checked them against the popular *Athkar* app for the Eastern Province. Fajr and Isha matched to the minute, and sunrise was within 2 minutes.
+Saff uses the **Umm al-Qura** method: Fajr at 18.5°, Asr when a shadow is as long as its object (shadow factor 1), and Isha 90 minutes after Maghrib (120 in Ramadan). Elevation is not included.
 
-It doesn't download times from a server, so very small differences from your local mosque are normal. Cities are currently in Saudi Arabia only (UTC+3). PRs adding more are very welcome.
+Checked against 750 times for 5 cities from a published copy of the official 2026 tables, it was never more than 1 minute off. A minute or two of difference from your local mosque is normal.
+
+It covers Saudi cities only (UTC+3). Prayer times stay in Saudi time whatever time zone your PC uses.
 
 ## Build from source
 
-You don't need Visual Studio. Windows already includes the C# compiler.
+You don't need Visual Studio. Windows already has the C# compiler and .NET Framework 4.
 
 ```bat
-git clone https://github.com/0xZHRA/prayer-times-taskbar
-cd prayer-times-taskbar
+git clone https://github.com/0xZHRA/saff
+cd saff
 build.bat
 ```
 
-That's the whole build. Everything is in one file, [`src/PrayerTimesTaskbar.cs`](src/PrayerTimesTaskbar.cs), about 800 lines:
+This makes `Saff.exe` from one source file, [`src/Saff.cs`](src/Saff.cs). For development:
 
-| Part | What it does |
-|---|---|
-| `Pray` | Sun position → prayer times (PrayTimes.org formulas, Umm al-Qura parameters) |
-| `Bar` | The widget: a per-pixel transparent layered window placed over the taskbar |
-| `Cities` | City list. Add yours here: `new City("name", lat, lng)` |
-| `CountUpMinutes` | How long it counts up after the adhan (default 30) |
-
-Developer switches: `build.bat /define:SHIFT` shifts the clock by `PTT_SHIFT` minutes to test the timer, and `/define:SHOTS` adds `--shot` to render the README images.
+- `build.bat /define:SHIFT` moves the clock by `SAFF_SHIFT` minutes (an environment variable), to test the timer.
+- `build.bat /define:SHOTS` adds `--shot`, which saves the widget as a PNG.
 
 ## Contributing
 
-Forks and PRs are welcome. Ideas: more cities and time zones, an English UI, an iqama countdown option, a light-taskbar theme.
+Issues and pull requests are welcome. Ideas: more cities, an English interface, an iqama countdown.
 
-## Credits
+To add a Saudi city, put `new City("name", lat, lng)` at the **end** of the `Cities` list. The saved setting is the position in the list, so any other place changes the city of current users. A city outside Saudi time needs a code change, because UTC+3 is fixed.
+
+## Credits and licence
 
 - Prayer time formulas: [PrayTimes.org](http://praytimes.org) by Hamid Zarrabi-Zadeh
 - Font: [Tajawal](https://fonts.google.com/specimen/Tajawal) by Boutros Fonts, [SIL Open Font License 1.1](fonts/OFL.txt)
 - Code: [MIT License](LICENSE)
-
-<div align="center"><sub>Made by <a href="https://github.com/0xZHRA">0xZHRA</a>, a small tool I wanted for myself and decided to share.</sub></div>

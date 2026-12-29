@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Saff">
+  <rect width="64" height="64" rx="15" fill="#6B1F2A"/>
+  <g fill="#F5EDE0" opacity=".5">
+    <rect x="12" y="14" width="28" height="7" rx="3.5"/><circle cx="48" cy="17.5" r="4.2"/>
+    <rect x="12" y="43" width="28" height="7" rx="3.5"/><circle cx="48" cy="46.5" r="4.2"/>
+  </g>
+  <g fill="#EBC27A"><rect x="10" y="27" width="30" height="10" rx="5"/><circle cx="48.5" cy="32" r="6"/></g>
+</svg>
