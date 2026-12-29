@@ -385,11 +385,11 @@ namespace PrayerTimesTaskbar
             try
             {
                 RegistryKey k = Registry.CurrentUser.OpenSubKey(RegKey) ?? Registry.CurrentUser.OpenSubKey(OldRegKey);
-                if (k == null) return;
+                if (k == null) { pos = DefaultPos(); return; }
                 using (k)
                 {
                     city = Math.Max(0, Math.Min(Cities.Length - 1, (int)k.GetValue("City", 0)));
-                    pos = (int)k.GetValue("Pos", PosLeft);
+                    pos = (int)k.GetValue("Pos", DefaultPos());
                     rows = Math.Max(1, Math.Min(3, (int)k.GetValue("Rows", 3)));
                     locked = (int)k.GetValue("Locked", 0) != 0;
                     showPrev = (int)k.GetValue("Prev", 1) != 0;
@@ -550,19 +550,45 @@ namespace PrayerTimesTaskbar
             return r;
         }
 
-        int TargetX(N.RECT tr)
+        // Where the widget goes. Kept free of Windows calls so it can be tested.
+        // tray is empty (R = L) when it was not found.
+        internal static Rectangle Spot(N.RECT tr, N.RECT tray, Rectangle screen, int pos, int w, float sc)
         {
+            int s8 = (int)Math.Round(8 * sc), s12 = (int)Math.Round(12 * sc), s48 = (int)Math.Round(48 * sc);
+            if (tr.B - tr.T > tr.R - tr.L) // taskbar on the left or right edge: sit beside it, at the bottom
+                return new Rectangle(tr.L <= screen.Left ? tr.R : tr.L - w, screen.Bottom - s48, w, s48);
+
+            bool found = tray.R > tray.L;
+            bool mirrored = found && tray.L - tr.L < tr.R - tray.R; // Arabic Windows: the tray is on the left
             int x;
-            if (pos == PosLeft) x = tr.L + S(12);
-            else if (pos == PosTray)
-            {
-                IntPtr n = N.FindWindowEx(N.FindWindow("Shell_TrayWnd", null), IntPtr.Zero, "TrayNotifyWnd", null);
-                N.RECT nr;
-                int edge = (n != IntPtr.Zero && N.GetWindowRect(n, out nr) && nr.L > tr.L) ? nr.L : tr.R - S(320);
-                x = edge - S(8) - W;
-            }
+            if (pos == PosLeft) x = mirrored ? tr.R - s12 - w : tr.L + s12;
+            else if (pos == PosTray) x = !found ? tr.R - (int)Math.Round(320 * sc) - s8 - w : mirrored ? tray.R + s8 : tray.L - s8 - w;
             else x = tr.L + pos;
-            return Math.Max(tr.L, Math.Min(tr.R - W, x));
+            return new Rectangle(Math.Max(tr.L, Math.Min(tr.R - w, x)), tr.T, w, Math.Max((int)Math.Round(32 * sc), tr.B - tr.T));
+        }
+
+        Rectangle Target(N.RECT tr)
+        {
+            N.RECT tray = new N.RECT();
+            if (pos == PosTray || pos == PosLeft)
+                N.GetWindowRect(N.FindWindowEx(N.FindWindow("Shell_TrayWnd", null), IntPtr.Zero, "TrayNotifyWnd", null), out tray);
+            return Spot(tr, tray, Screen.PrimaryScreen.Bounds, pos, W, sc);
+        }
+
+        // With Start on the left (Windows 10, or Windows 11 set that way) the left end is taken, so begin beside the tray.
+        static int DefaultPos()
+        {
+            try
+            {
+                using (RegistryKey v = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                using (RegistryKey a = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"))
+                {
+                    if (int.Parse((string)v.GetValue("CurrentBuildNumber")) < 22000) return PosTray;
+                    object al = a.GetValue("TaskbarAl");
+                    return al is int && (int)al == 0 ? PosTray : PosLeft;
+                }
+            }
+            catch { return PosLeft; }
         }
 
         void Place()
@@ -570,9 +596,9 @@ namespace PrayerTimesTaskbar
             if (!IsHandleCreated || headless) return;
             N.RECT tr = TaskbarRect();
             lastTr = tr;
-            H = Math.Max(S(32), tr.B - tr.T);
-            int x = TargetX(tr);
-            N.SetWindowPos(Handle, N.TOPMOST, x, tr.T, W, H, N.NOACTIVATE);
+            Rectangle p = Target(tr);
+            H = p.Height;
+            N.SetWindowPos(Handle, N.TOPMOST, p.X, p.Y, W, H, N.NOACTIVATE);
             Render();
         }
 
@@ -632,7 +658,7 @@ namespace PrayerTimesTaskbar
             if (!dragging)
             {
                 N.RECT tr = TaskbarRect();
-                if (tr.L != lastTr.L || tr.T != lastTr.T || tr.R != lastTr.R || tr.B != lastTr.B || TargetX(tr) != Left) Place();
+                if (tr.L != lastTr.L || tr.T != lastTr.T || tr.R != lastTr.R || tr.B != lastTr.B || Target(tr).X != Left) Place();
                 if (!menu.Visible && Covered()) N.SetWindowPos(Handle, N.TOPMOST, 0, 0, 0, 0, N.NOMOVE | N.NOSIZE | N.NOACTIVATE);
             }
 
@@ -652,6 +678,7 @@ namespace PrayerTimesTaskbar
             base.OnMouseMove(e);
             if (!dragging) return;
             N.RECT tr = TaskbarRect();
+            if (tr.B - tr.T > tr.R - tr.L) return;
             int x = Math.Max(tr.L, Math.Min(tr.R - W, left0 + Cursor.Position.X - dragX0));
             Left = x;
             N.SetWindowPos(Handle, N.TOPMOST, x, tr.T, W, H, N.NOACTIVATE);
