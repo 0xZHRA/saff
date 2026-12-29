@@ -42,6 +42,7 @@ namespace PrayerTimesTaskbar
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
         [DllImport("user32.dll")] public static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref POINT pd, ref SIZE sz, IntPtr src, ref POINT ps, int key, ref BLEND b, int flags);
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
         [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
         [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr dc);
@@ -455,7 +456,7 @@ namespace PrayerTimesTaskbar
             for (int i = 0; i < Cities.Length; i++)
             {
                 int ci = i;
-                miCities[i] = Item(Cities[i].Name, delegate { city = ci; evCity = -1; Changed(false); });
+                miCities[i] = Item(Cities[i].Name, delegate { city = ci; Changed(false); });
                 mCity.DropDownItems.Add(miCities[i]);
             }
             menu.Items.Add(mCity);
@@ -485,15 +486,14 @@ namespace PrayerTimesTaskbar
             mPos.DropDownItems.Add(miLock);
             menu.Items.Add(mPos);
 
-            miHide = Item("\u0625\u062E\u0641\u0627\u0621 \u0627\u0644\u0648\u064A\u062F\u062C\u062A", delegate { userHidden = !userHidden; SaveSettings(); RefreshMenu(); Sync(); });
+            miHide = Item("\u0625\u062E\u0641\u0627\u0621 \u0627\u0644\u0648\u064A\u062F\u062C\u062A", delegate { userHidden = !userHidden; SaveSettings(); Sync(); });
             menu.Items.Add(miHide);
-            miStartup = Item("\u0627\u0644\u062A\u0634\u063A\u064A\u0644 \u0645\u0639 \u0648\u064A\u0646\u062F\u0648\u0632", delegate { SetStartup(!StartupOn()); RefreshMenu(); });
+            miStartup = Item("\u0627\u0644\u062A\u0634\u063A\u064A\u0644 \u0645\u0639 \u0648\u064A\u0646\u062F\u0648\u0632", delegate { SetStartup(!StartupOn()); });
             menu.Items.Add(miStartup);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Item("\u062E\u0631\u0648\u062C", delegate { Close(); }));
 
             menu.Opening += delegate { RefreshMenu(); };
-            RefreshMenu();
         }
 
         void RefreshMenu()
@@ -563,8 +563,6 @@ namespace PrayerTimesTaskbar
             lastTr = tr;
             H = Math.Max(S(32), tr.B - tr.T);
             int x = TargetX(tr);
-            Location = new Point(x, tr.T);
-            Size = new Size(W, H);
             N.SetWindowPos(Handle, N.TOPMOST, x, tr.T, W, H, N.NOACTIVATE);
             Render();
         }
@@ -585,10 +583,18 @@ namespace PrayerTimesTaskbar
 
         void Sync()
         {
-            RefreshMenu();
+            timer.Interval = userHidden ? 5000 : 250; // hidden by hand: only the tooltip needs updating
             bool show = !userHidden && !fsHidden;
             if (show && !Visible) { Show(); Place(); }
             else if (!show && Visible) Hide();
+        }
+
+        // Is the taskbar above us? It comes forward when clicked.
+        bool Covered()
+        {
+            IntPtr bar = N.FindWindow("Shell_TrayWnd", null), h = Handle;
+            for (int i = 0; i < 200 && (h = N.GetWindow(h, 3)) != IntPtr.Zero; i++) if (h == bar) return true; // 3 = the window above
+            return false;
         }
 
         void Tick()
@@ -601,7 +607,7 @@ namespace PrayerTimesTaskbar
             {
                 N.RECT tr = TaskbarRect();
                 if (tr.L != lastTr.L || tr.T != lastTr.T || tr.R != lastTr.R || tr.B != lastTr.B || TargetX(tr) != Left) Place();
-                N.SetWindowPos(Handle, N.TOPMOST, 0, 0, 0, 0, N.NOMOVE | N.NOSIZE | N.NOACTIVATE);
+                if (!menu.Visible && Covered()) N.SetWindowPos(Handle, N.TOPMOST, 0, 0, 0, 0, N.NOMOVE | N.NOSIZE | N.NOACTIVATE);
             }
 
             int sec = Clock().Second;
@@ -637,7 +643,6 @@ namespace PrayerTimesTaskbar
             if (!wasDragging) return;
             pos = Left - TaskbarRect().L;
             SaveSettings();
-            RefreshMenu();
         }
 
         // ------------------------------------------------ data
