@@ -52,6 +52,9 @@ namespace PrayerTimesTaskbar
         [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
         [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
         [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(uint msg, ref APPBAR d);
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] public static extern int RegisterWindowMessage(string s);
+        [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
         [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
         [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr dc);
@@ -262,7 +265,7 @@ namespace PrayerTimesTaskbar
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
-            Text = "Prayer Times Taskbar";
+            Text = Title;
             sc = TaskbarScale();
             famM = LoadFamily(pfcM, "Tajawal-Medium.ttf");
             famB = LoadFamily(pfcB, "Tajawal-Bold.ttf");
@@ -303,12 +306,35 @@ namespace PrayerTimesTaskbar
             }
         }
 
+        // Start hidden if it was hidden last time, but still create the window so the timer runs.
+        protected override void SetVisibleCore(bool value)
+        {
+            if (!IsHandleCreated) CreateHandle();
+            base.SetVisibleCore(value && !userHidden && !fsHidden);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Program.ShowMessage && userHidden) { userHidden = false; SaveSettings(); Sync(); } // the app was opened again
+            base.WndProc(ref m);
+        }
+
+        const string Title = "Prayer Times Taskbar";
+
+        // Ask the copy that is already running to show itself. A broadcast would not reach it while it is hidden.
+        public static void WakeOther()
+        {
+            IntPtr h = IntPtr.Zero;
+            while ((h = N.FindWindowEx(IntPtr.Zero, h, null, Title)) != IntPtr.Zero) N.PostMessage(h, Program.ShowMessage, IntPtr.Zero, IntPtr.Zero);
+        }
+
         protected override bool ShowWithoutActivation { get { return true; } }
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
             if (headless) return;
+            Sync();
             Place();
             timer.Start();
         }
@@ -656,6 +682,7 @@ namespace PrayerTimesTaskbar
         void Sync()
         {
             timer.Interval = userHidden ? 5000 : 250; // hidden by hand: only the tooltip needs updating
+            if (!timer.Enabled) return; // still starting
             bool show = !userHidden && !fsHidden;
             if (show && !Visible) { Show(); Place(); }
             else if (!show && Visible) Hide();
@@ -675,6 +702,7 @@ namespace PrayerTimesTaskbar
             if (fs != fsHidden) { fsHidden = fs; Sync(); }
             if (!Visible) { UpdateTip(); return; }
 
+            if (dragging && (MouseButtons & MouseButtons.Left) == 0) dragging = false;
             if (!dragging)
             {
                 N.RECT tr = TaskbarRect();
@@ -696,6 +724,7 @@ namespace PrayerTimesTaskbar
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (dragging && e.Button != MouseButtons.Left) { dragging = false; return; } // the button was released elsewhere
             if (!dragging) return;
             N.RECT tr = TaskbarRect();
             if (tr.B - tr.T > tr.R - tr.L) return;
@@ -707,14 +736,16 @@ namespace PrayerTimesTaskbar
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (e.Button == MouseButtons.Right) { menu.Show(Cursor.Position); return; }
+            if (e.Button == MouseButtons.Right) { N.SetForegroundWindow(Handle); menu.Show(Cursor.Position); return; }
             if (e.Button != MouseButtons.Left) return;
             bool moved = Math.Abs(Cursor.Position.X - dragX0) >= S(4);
             bool wasDragging = dragging;
             dragging = false;
             if (!moved) { clockMode = !clockMode; Render(); return; } // a click switches timer / clock
             if (!wasDragging) return;
-            pos = Left - TaskbarRect().L;
+            N.RECT tr = TaskbarRect();
+            if (tr.B - tr.T > tr.R - tr.L) return; // it does not move on a side taskbar
+            pos = Left - tr.L;
             SaveSettings();
         }
 
@@ -929,16 +960,20 @@ namespace PrayerTimesTaskbar
         }
 #endif
 
-        protected override void OnFormClosing(FormClosingEventArgs e)
+        // Not OnFormClosing: that also runs when a shutdown is asked for and then cancelled.
+        protected override void OnFormClosed(FormClosedEventArgs e)
         {
             timer.Stop();
             if (tray != null) { tray.Visible = false; tray.Dispose(); }
-            base.OnFormClosing(e);
+            FreeFrame();
+            base.OnFormClosed(e);
         }
     }
 
     static class Program
     {
+        public static readonly int ShowMessage = N.RegisterWindowMessage("PrayerTimesTaskbar_Show");
+
         [STAThread]
         static void Main(string[] args)
         {
@@ -952,12 +987,10 @@ namespace PrayerTimesTaskbar
             bool created;
             using (Mutex m = new Mutex(true, "PrayerTimesTaskbar_SingleInstance", out created))
             {
-                if (!created) return;
+                if (!created) { Bar.WakeOther(); return; }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Bar b = new Bar();
-                b.Show();
-                Application.Run(b);
+                Application.Run(new Bar());
             }
         }
     }
