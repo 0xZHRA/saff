@@ -32,6 +32,8 @@ namespace PrayerTimesTaskbar
         [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int W, H; public SIZE(int w, int h) { W = w; H = h; } }
         [StructLayout(LayoutKind.Sequential, Pack = 1)] public struct BLEND { public byte Op, Flags, Alpha, Format; }
 
+        [StructLayout(LayoutKind.Sequential)] public struct BITMAPINFO { public int Size, W, H; public short Planes, Bits; public int Comp, SizeImg, Xppm, Yppm, Used, Important, Color0; }
+
         [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n);
         [DllImport("user32.dll")] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr after, string c, string n);
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
@@ -39,14 +41,13 @@ namespace PrayerTimesTaskbar
         [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint f);
         [DllImport("user32.dll")] public static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref POINT pd, ref SIZE sz, IntPtr src, ref POINT ps, int key, ref BLEND b, int flags);
-        [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
-        [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
         [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
         [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr dc);
         [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
         [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr o);
+        [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFO bi, uint usage, out IntPtr bits, IntPtr section, uint offset);
         [DllImport("gdi32.dll")] public static extern IntPtr AddFontMemResourceEx(IntPtr pb, uint cb, IntPtr pdv, out uint n);
 
         public static readonly IntPtr TOPMOST = new IntPtr(-1);
@@ -241,7 +242,7 @@ namespace PrayerTimesTaskbar
         DateTime evDay = DateTime.MinValue;
         int evCity = -1;
         int lastSecond = -1;
-        string lastTip = "";
+        int tipMinute = -1;
         N.RECT lastTr;
 
         bool dragging; int dragX0, left0;
@@ -326,6 +327,10 @@ namespace PrayerTimesTaskbar
             return new Font(fam, px * sc, st, GraphicsUnit.Pixel);
         }
 
+        // the few text layouts in use, made once
+        static readonly StringFormat FTime = Fmt(false, StringAlignment.Far), FName = Fmt(true, StringAlignment.Near),
+                                     FTimer = Fmt(false, StringAlignment.Center), FLtr = Fmt(false, StringAlignment.Near);
+
         static StringFormat Fmt(bool rtl, StringAlignment al)
         {
             StringFormat sf = new StringFormat(StringFormat.GenericTypographic);
@@ -338,7 +343,7 @@ namespace PrayerTimesTaskbar
 
         float Measure(Graphics g, string s, Font f, bool rtl)
         {
-            using (StringFormat sf = Fmt(rtl, StringAlignment.Near)) return g.MeasureString(s, f, 1000, sf).Width;
+            return g.MeasureString(s, f, 1000, rtl ? FName : FLtr).Width;
         }
 
         void Relayout()
@@ -361,6 +366,7 @@ namespace PrayerTimesTaskbar
             listW = timeW + S(8) + nameW + S(8) + S(7);
             W = (int)Math.Ceiling(S(6) + listW + S(16) + rightW + S(6));
             Size = new Size(W, H);
+            listFocus = -1;
         }
 
         // ------------------------------------------------ settings (HKCU\Software\PrayerTimesTaskbar)
@@ -428,7 +434,7 @@ namespace PrayerTimesTaskbar
         {
             SaveSettings();
             if (layout) Relayout();
-            RefreshMenu();
+            listFocus = -1;
             Place();
         }
 
@@ -639,6 +645,7 @@ namespace PrayerTimesTaskbar
         {
             if (now.Date == evDay && city == evCity) return;
             evDay = now.Date; evCity = city;
+            listFocus = -1; tipMinute = -1;
             City c = Cities[city];
             for (int d = -1; d <= 2; d++)
             {
@@ -686,27 +693,29 @@ namespace PrayerTimesTaskbar
             if (tray == null) return;
             DateTime now = Clock();
             EnsureTimes(now);
+            if (now.Minute == tipMinute) return; // the tooltip shows minutes only
+            tipMinute = now.Minute;
             bool up;
             int f = Focus(now, out up);
             TimeSpan t = up ? now - ev[f] : ev[f] - now;
             string tip = PName(ev[f], evIdx[f]) + " " + H12(ev[f]) + "  \u00B7  " +
                 (up ? "\u0645\u0636\u0649 " + (int)t.TotalMinutes + " \u062F" : "\u0628\u0639\u062F " + (int)t.TotalHours + ":" + t.Minutes.ToString("00"));
             if (tip.Length > 63) tip = tip.Substring(0, 63);
-            if (tip != lastTip) { lastTip = tip; tray.Text = tip; }
+            tray.Text = tip;
         }
 
         // ------------------------------------------------ drawing
-        void Txt(Graphics g, string s, Font f, int alpha, RectangleF r, bool rtl, StringAlignment al)
+        static readonly SolidBrush Ink = new SolidBrush(Color.White), InkDim = new SolidBrush(Color.FromArgb(170, 255, 255, 255)),
+                                   Shade = new SolidBrush(Color.FromArgb(100, 0, 0, 0)), ShadeDim = new SolidBrush(Color.FromArgb(66, 0, 0, 0));
+
+        void Txt(Graphics g, string s, Font f, bool dim, RectangleF r, StringFormat sf)
         {
-            using (StringFormat sf = Fmt(rtl, al))
-            {
-                // GDI+ drops a line that is taller than its box, so give it room around the same center
-                float cy = r.Y + r.Height / 2f;
-                r = new RectangleF(r.X, cy - S(30), r.Width, S(60));
-                RectangleF sh = r; sh.Offset(0, Math.Max(1, sc));
-                using (SolidBrush b = new SolidBrush(Color.FromArgb(alpha * 100 / 255, 0, 0, 0))) g.DrawString(s, f, b, sh, sf);
-                using (SolidBrush b = new SolidBrush(Color.FromArgb(alpha, 255, 255, 255))) g.DrawString(s, f, b, r, sf);
-            }
+            // GDI+ drops a line that is taller than its box, so give it room around the same center
+            float cy = r.Y + r.Height / 2f;
+            r = new RectangleF(r.X, cy - S(30), r.Width, S(60));
+            RectangleF sh = r; sh.Offset(0, Math.Max(1, sc));
+            g.DrawString(s, f, dim ? ShadeDim : Shade, sh, sf);
+            g.DrawString(s, f, dim ? InkDim : Ink, r, sf);
         }
 
         void Draw(Graphics g)
@@ -715,61 +724,99 @@ namespace PrayerTimesTaskbar
             EnsureTimes(now);
             bool up;
             int focus = Focus(now, out up);
+            DrawList(g, focus);
+            DrawTimer(g, now, focus, up);
+        }
 
+        // left block: time | name | dot
+        void DrawList(Graphics g, int focus)
+        {
             int start = (showPrev && rows > 1) ? focus - 1 : focus;
-            float pad = S(3);
-
-            // left block: time | name | dot
-            float lx = S(6);
+            float pad = S(3), lx = S(6);
             float rowH = (H - pad * 2) / rows;
             for (int k = 0; k < rows; k++)
             {
                 int i = Math.Max(0, Math.Min(ev.Length - 1, start + k));
                 bool cur = i == focus;
                 float y = pad + k * rowH;
-                int a = cur ? 255 : 170;
                 Font f = cur ? fListB : fList;
-                Txt(g, H12(ev[i]), f, a, new RectangleF(lx, y, timeW, rowH), false, StringAlignment.Far);
-                Txt(g, PName(ev[i], evIdx[i]), f, a, new RectangleF(lx + timeW + S(8), y, nameW, rowH), true, StringAlignment.Near);
+                Txt(g, H12(ev[i]), f, !cur, new RectangleF(lx, y, timeW, rowH), FTime);
+                Txt(g, PName(ev[i], evIdx[i]), f, !cur, new RectangleF(lx + timeW + S(8), y, nameW, rowH), FName);
                 float d = S(7), dx = lx + timeW + S(8) + nameW + S(8) + d / 2, cy = y + rowH / 2f;
-                if (cur)
-                    using (SolidBrush b = new SolidBrush(Color.White)) g.FillEllipse(b, dx - d / 2, cy - d / 2, d, d);
+                if (cur) g.FillEllipse(Ink, dx - d / 2, cy - d / 2, d, d);
                 else
-                    using (Pen p = new Pen(Color.FromArgb(170, 255, 255, 255), Math.Max(1f, sc))) g.DrawEllipse(p, dx - d / 2 + 0.5f, cy - d / 2 + 0.5f, d - 1, d - 1);
+                    using (Pen p = new Pen(InkDim, Math.Max(1f, sc))) g.DrawEllipse(p, dx - d / 2 + 0.5f, cy - d / 2 + 0.5f, d - 1, d - 1);
             }
+        }
 
-            // right: just the timer
-            float rx = lx + listW + S(16);
+        // right: just the timer
+        void DrawTimer(Graphics g, DateTime now, int focus, bool up)
+        {
             string t = clockMode ? H12(now) + ":" + now.Second.ToString("00")
                                  : Span(up ? now - ev[focus] : ev[focus] - now, up);
-            Txt(g, t, fTimer, 255, new RectangleF(rx, 0, rightW, H), false, StringAlignment.Center);
+            Txt(g, t, fTimer, false, new RectangleF(S(6) + listW + S(16), 0, rightW, H), FTimer);
+        }
+
+        // One picture is kept for the life of the widget. Windows reads the same memory we draw into, so nothing is copied.
+        // The prayer list is redrawn only when it changes; each second only the timer part is.
+        Bitmap frame;
+        Graphics frameG;
+        IntPtr frameDC, frameBmp, frameOld;
+        int listFocus = -1;      // what the list in the picture shows; -1 = draw it again
+
+        void NewFrame()
+        {
+            FreeFrame();
+            N.BITMAPINFO bi = new N.BITMAPINFO();
+            bi.Size = 40; bi.W = W; bi.H = -H; bi.Planes = 1; bi.Bits = 32;
+            IntPtr bits;
+            frameDC = N.CreateCompatibleDC(IntPtr.Zero);
+            frameBmp = N.CreateDIBSection(frameDC, ref bi, 0, out bits, IntPtr.Zero, 0);
+            if (frameBmp == IntPtr.Zero) { FreeFrame(); return; }
+            frameOld = N.SelectObject(frameDC, frameBmp);
+            frame = new Bitmap(W, H, W * 4, PixelFormat.Format32bppPArgb, bits);
+            frameG = Graphics.FromImage(frame);
+            frameG.SmoothingMode = SmoothingMode.AntiAlias;
+            frameG.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            listFocus = -1;
+        }
+
+        void FreeFrame()
+        {
+            if (frameG != null) { frameG.Dispose(); frameG = null; }
+            if (frame != null) { frame.Dispose(); frame = null; }
+            if (frameBmp != IntPtr.Zero) { N.SelectObject(frameDC, frameOld); N.DeleteObject(frameBmp); frameBmp = IntPtr.Zero; }
+            if (frameDC != IntPtr.Zero) { N.DeleteDC(frameDC); frameDC = IntPtr.Zero; }
         }
 
         void Render()
         {
             if (!IsHandleCreated || W <= 0 || H <= 0) return;
-            using (Bitmap bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb))
+            if (frame == null || frame.Width != W || frame.Height != H) NewFrame();
+            if (frame == null) return;
+
+            DateTime now = Clock();
+            EnsureTimes(now);
+            bool up;
+            int focus = Focus(now, out up);
+            Color back = Color.FromArgb(1, 0, 0, 0); // nearly invisible, but catches the mouse
+            if (focus != listFocus)
             {
-                using (Graphics g = Graphics.FromImage(bmp))
-                {
-                    g.Clear(Color.FromArgb(1, 0, 0, 0)); // nearly invisible, but catches the mouse
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-                    Draw(g);
-                }
-                IntPtr screen = N.GetDC(IntPtr.Zero);
-                IntPtr mem = N.CreateCompatibleDC(screen);
-                IntPtr hb = bmp.GetHbitmap(Color.FromArgb(0));
-                IntPtr old = N.SelectObject(mem, hb);
-                N.SIZE sz = new N.SIZE(W, H);
-                N.POINT src = new N.POINT(0, 0), dst = new N.POINT(Left, Top);
-                N.BLEND bl = new N.BLEND(); bl.Op = 0; bl.Alpha = 255; bl.Format = 1;
-                N.UpdateLayeredWindow(Handle, screen, ref dst, ref sz, mem, ref src, 0, ref bl, 2);
-                N.SelectObject(mem, old);
-                N.DeleteObject(hb);
-                N.DeleteDC(mem);
-                N.ReleaseDC(IntPtr.Zero, screen);
+                frameG.ResetClip();
+                frameG.Clear(back);
+                DrawList(frameG, focus);
+                listFocus = focus;
+                int tx = (int)(S(6) + listW + S(8));
+                frameG.SetClip(new Rectangle(tx, 0, W - tx, H));
             }
+            else frameG.Clear(back); // only the timer part, because of the clip
+            DrawTimer(frameG, now, focus, up);
+            frameG.Flush(FlushIntention.Sync);
+
+            N.SIZE sz = new N.SIZE(W, H);
+            N.POINT from = new N.POINT(0, 0), dst = new N.POINT(Left, Top);
+            N.BLEND bl = new N.BLEND(); bl.Op = 0; bl.Alpha = 255; bl.Format = 1;
+            N.UpdateLayeredWindow(Handle, IntPtr.Zero, ref dst, ref sz, frameDC, ref from, 0, ref bl, 2);
             UpdateTip();
         }
 
