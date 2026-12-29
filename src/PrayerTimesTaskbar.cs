@@ -204,6 +204,7 @@ namespace PrayerTimesTaskbar
         const string Jumuah = "\u0627\u0644\u062C\u0645\u0639\u0629";
         const int CountUpMinutes = 30;   // after a prayer starts, count up for this long, then move on
 
+        // The setting is the position in this list, so add new cities at the end.
         static readonly City[] Cities = {
             new City("\u0627\u0644\u0638\u0647\u0631\u0627\u0646", 26.2886, 50.1140),
             new City("\u0627\u0644\u062E\u0628\u0631", 26.2172, 50.1971),
@@ -270,6 +271,7 @@ namespace PrayerTimesTaskbar
             famM = LoadFamily(pfcM, "Tajawal-Medium.ttf");
             famB = LoadFamily(pfcB, "Tajawal-Bold.ttf");
             LoadSettings();
+            RepairStartup();
             H = S(48);
             Relayout();
             BuildMenu();
@@ -408,6 +410,12 @@ namespace PrayerTimesTaskbar
         }
 
         // ------------------------------------------------ settings (HKCU\Software\PrayerTimesTaskbar)
+        static int Int(RegistryKey k, string name, int def)
+        {
+            object o = k.GetValue(name);
+            return o is int ? (int)o : def;
+        }
+
         void LoadSettings()
         {
             try
@@ -416,12 +424,12 @@ namespace PrayerTimesTaskbar
                 if (k == null) { pos = DefaultPos(); return; }
                 using (k)
                 {
-                    city = Math.Max(0, Math.Min(Cities.Length - 1, (int)k.GetValue("City", 0)));
-                    pos = (int)k.GetValue("Pos", DefaultPos());
-                    rows = Math.Max(1, Math.Min(3, (int)k.GetValue("Rows", 3)));
-                    locked = (int)k.GetValue("Locked", 0) != 0;
-                    showPrev = (int)k.GetValue("Prev", 1) != 0;
-                    userHidden = (int)k.GetValue("Hidden", 0) != 0;
+                    city = Math.Max(0, Math.Min(Cities.Length - 1, Int(k, "City", 0)));
+                    pos = Int(k, "Pos", DefaultPos());
+                    rows = Math.Max(1, Math.Min(3, Int(k, "Rows", 3)));
+                    locked = Int(k, "Locked", 0) != 0;
+                    showPrev = Int(k, "Prev", 1) != 0;
+                    userHidden = Int(k, "Hidden", 0) != 0;
                 }
             }
             catch { }
@@ -441,9 +449,21 @@ namespace PrayerTimesTaskbar
             catch { }
         }
 
+        // Task Manager can switch a startup app off. It keeps that in a separate key; an odd first byte means off.
+        const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
         bool StartupOn()
         {
-            try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue(RunName) != null; }
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey))
+                using (RegistryKey a = Registry.CurrentUser.OpenSubKey(ApprovedKey))
+                {
+                    if (k == null || k.GetValue(RunName) == null) return false;
+                    byte[] state = a == null ? null : a.GetValue(RunName) as byte[];
+                    return state == null || state.Length == 0 || (state[0] & 1) == 0;
+                }
+            }
             catch { return false; }
         }
 
@@ -452,9 +472,25 @@ namespace PrayerTimesTaskbar
             try
             {
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey))
+                using (RegistryKey a = Registry.CurrentUser.OpenSubKey(ApprovedKey, true))
                 {
                     if (on) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
                     else k.DeleteValue(RunName, false);
+                    if (a != null) a.DeleteValue(RunName, false);
+                }
+            }
+            catch { }
+        }
+
+        // If the exe was moved, point the startup entry at its new place.
+        void RepairStartup()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                {
+                    string old = k == null ? null : k.GetValue(RunName) as string;
+                    if (old != null && !File.Exists(old.Trim('"'))) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
                 }
             }
             catch { }
