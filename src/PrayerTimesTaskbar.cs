@@ -283,12 +283,14 @@ namespace PrayerTimesTaskbar
             timer.Tick += delegate { Tick(); };
         }
 
+        // Prayer times are in Saudi time, so "now" has to be too, whatever time zone the PC is set to.
+        const int UtcOffset = 3;
         int S(float v) { return (int)Math.Round(v * sc); }
 
 #if SHIFT
-        static DateTime Clock() { return DateTime.Now.AddMinutes(double.Parse(Environment.GetEnvironmentVariable("PTT_SHIFT"), CultureInfo.InvariantCulture)); }
+        static DateTime Clock() { return DateTime.UtcNow.AddHours(UtcOffset).AddMinutes(double.Parse(Environment.GetEnvironmentVariable("PTT_SHIFT"), CultureInfo.InvariantCulture)); }
 #else
-        static DateTime Clock() { return DateTime.Now; }
+        static DateTime Clock() { return DateTime.UtcNow.AddHours(UtcOffset); }
 #endif
 
         protected override CreateParams CreateParams
@@ -728,7 +730,7 @@ namespace PrayerTimesTaskbar
                 DateTime day = now.Date.AddDays(d);
                 bool ramadan = false;
                 try { ramadan = hijri.GetMonth(day) == 9; } catch { }
-                DateTime[] t = Pray.Times(day, c.Lat, c.Lng, 3, ramadan);
+                DateTime[] t = Pray.Times(day, c.Lat, c.Lng, UtcOffset, ramadan);
                 for (int i = 0; i < 6; i++) { ev[(d + 1) * 6 + i] = t[i]; evIdx[(d + 1) * 6 + i] = i; }
             }
         }
@@ -828,7 +830,8 @@ namespace PrayerTimesTaskbar
         // right: just the timer
         void DrawTimer(Graphics g, DateTime now, int focus, bool up)
         {
-            string t = clockMode ? H12(now) + ":" + now.Second.ToString("00")
+            DateTime pc = DateTime.Now;
+            string t = clockMode ? H12(pc) + ":" + pc.Second.ToString("00")
                                  : Span(up ? now - ev[focus] : ev[focus] - now, up);
             Txt(g, t, fTimer, false, new RectangleF(S(6) + listW + S(16), 0, rightW, H), FTimer);
         }
