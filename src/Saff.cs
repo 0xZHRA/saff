@@ -1,9 +1,9 @@
-// Prayer Times Taskbar - prayer times on the Windows taskbar.
+// Saff - prayer times, in line on your taskbar.
 // Umm al-Qura method, calculated offline. One file, no dependencies beyond .NET Framework 4 (built into Windows).
 //
 // Build:   build.bat
 // Extra compile switches (for development only):
-//   /define:SHIFT  -> the clock is shifted by PTT_SHIFT minutes (env var), to test countdown / count-up
+//   /define:SHIFT  -> the clock is shifted by SAFF_SHIFT minutes (env var), to test countdown / count-up
 //   /define:SHOTS  -> "--shot out.png rows prev scale" renders the widget to a transparent PNG
 using System;
 using System.Drawing;
@@ -18,12 +18,14 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Prayer Times Taskbar")]
-[assembly: AssemblyProduct("Prayer Times Taskbar")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyTitle("Saff")] // also the name shown in Task Manager and Startup apps
+[assembly: AssemblyProduct("Saff")]
+[assembly: AssemblyDescription("Prayer times, in line on your taskbar.")]
+[assembly: AssemblyCopyright("0xZHRA, MIT License. Tajawal font: Boutros International, SIL Open Font License 1.1.")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
 
-namespace PrayerTimesTaskbar
+namespace Saff
 {
     static class N
     {
@@ -55,7 +57,9 @@ namespace PrayerTimesTaskbar
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
         [DllImport("user32.dll")] public static extern int RegisterWindowMessage(string s);
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
-        [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll")] public static extern IntPtr LoadImage(IntPtr mod, IntPtr id, uint type, int w, int h, uint f);
+        [DllImport("kernel32.dll")] public static extern IntPtr GetModuleHandle(string n);
         [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
         [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr dc);
         [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
@@ -145,6 +149,13 @@ namespace PrayerTimesTaskbar
         }
     }
 
+    // Names used before version 2, when the app was called Prayer Times Taskbar. Needed to move people over.
+    static class Old
+    {
+        public const string Title = "Prayer Times Taskbar", Mutex = "PrayerTimesTaskbar_SingleInstance", RunName = "PrayerTimesTaskbar";
+        public static readonly string[] Keys = { @"Software\PrayerTimesTaskbar", @"Software\PrayerBar" };
+    }
+
     class City
     {
         public string Name; public double Lat, Lng;
@@ -186,7 +197,7 @@ namespace PrayerTimesTaskbar
         {
             Rectangle r = e.ImageRectangle;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (Pen p = new Pen(Color.FromArgb(230, 230, 230), Math.Max(2f, r.Height / 9f)))
+            using (Pen p = new Pen(Color.FromArgb(0xEB, 0xC2, 0x7A), Math.Max(2f, r.Height / 9f)))
             {
                 p.StartCap = p.EndCap = LineCap.Round;
                 e.Graphics.DrawLines(p, new PointF[] {
@@ -224,10 +235,9 @@ namespace PrayerTimesTaskbar
             new City("\u0646\u062C\u0631\u0627\u0646", 17.5656, 44.2289),
         };
 
-        const string RegKey = @"Software\PrayerTimesTaskbar";
-        const string OldRegKey = @"Software\PrayerBar";      // settings from the early builds
+        const string RegKey = @"Software\Saff";
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string RunName = "PrayerTimesTaskbar";
+        const string RunName = "Saff";
         const int PosLeft = -1, PosTray = -2;
 
         // settings
@@ -271,14 +281,15 @@ namespace PrayerTimesTaskbar
             famM = LoadFamily(pfcM, "Tajawal-Medium.ttf");
             famB = LoadFamily(pfcB, "Tajawal-Bold.ttf");
             LoadSettings();
+            MoveStartup();
             RepairStartup();
             ReadTheme();
             H = S(48);
             Relayout();
             BuildMenu();
             tray = new NotifyIcon();
-            tray.Icon = MakeIcon();
-            tray.Text = "Prayer Times Taskbar";
+            tray.Icon = TrayIcon();
+            tray.Text = Title;
             tray.ContextMenuStrip = menu;
             tray.MouseClick += delegate(object s, MouseEventArgs e)
             {
@@ -294,7 +305,7 @@ namespace PrayerTimesTaskbar
         int S(float v) { return (int)Math.Round(v * sc); }
 
 #if SHIFT
-        static DateTime Clock() { return DateTime.UtcNow.AddHours(UtcOffset).AddMinutes(double.Parse(Environment.GetEnvironmentVariable("PTT_SHIFT"), CultureInfo.InvariantCulture)); }
+        static DateTime Clock() { return DateTime.UtcNow.AddHours(UtcOffset).AddMinutes(double.Parse(Environment.GetEnvironmentVariable("SAFF_SHIFT"), CultureInfo.InvariantCulture)); }
 #else
         static DateTime Clock() { return DateTime.UtcNow.AddHours(UtcOffset); }
 #endif
@@ -323,7 +334,7 @@ namespace PrayerTimesTaskbar
             base.WndProc(ref m);
         }
 
-        const string Title = "Prayer Times Taskbar";
+        const string Title = "Saff";
 
         // Ask the copy that is already running to show itself. A broadcast would not reach it while it is hidden.
         public static void WakeOther()
@@ -331,6 +342,23 @@ namespace PrayerTimesTaskbar
             IntPtr h = IntPtr.Zero;
             while ((h = N.FindWindowEx(IntPtr.Zero, h, null, Title)) != IntPtr.Zero) N.PostMessage(h, Program.ShowMessage, IntPtr.Zero, IntPtr.Zero);
         }
+
+        // Close a running old version, so the two are never on the taskbar together.
+        public static void CloseOld()
+        {
+            IntPtr h = IntPtr.Zero;
+            var c = new System.Text.StringBuilder(64);
+            while ((h = N.FindWindowEx(IntPtr.Zero, h, null, Old.Title)) != IntPtr.Zero)
+            {
+                N.GetClassName(h, c, 64);
+                if (!c.ToString().StartsWith("WindowsForms10.")) continue; // some other window with that title
+                N.PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+                for (int i = 0; i < 60 && N.IsWindow(h); i++) Thread.Sleep(50);
+                h = IntPtr.Zero;
+                if (++closed > 3) return;
+            }
+        }
+        static int closed;
 
         protected override bool ShowWithoutActivation { get { return true; } }
 
@@ -411,7 +439,7 @@ namespace PrayerTimesTaskbar
             listFocus = -1;
         }
 
-        // ------------------------------------------------ settings (HKCU\Software\PrayerTimesTaskbar)
+        // ------------------------------------------------ settings (HKCU\Software\Saff)
         static int Int(RegistryKey k, string name, int def)
         {
             object o = k.GetValue(name);
@@ -422,7 +450,9 @@ namespace PrayerTimesTaskbar
         {
             try
             {
-                RegistryKey k = Registry.CurrentUser.OpenSubKey(RegKey) ?? Registry.CurrentUser.OpenSubKey(OldRegKey);
+                RegistryKey k = Registry.CurrentUser.OpenSubKey(RegKey);
+                bool fromOld = k == null;
+                foreach (string o in Old.Keys) k = k ?? Registry.CurrentUser.OpenSubKey(o);
                 if (k == null) { pos = DefaultPos(); return; }
                 using (k)
                 {
@@ -433,6 +463,7 @@ namespace PrayerTimesTaskbar
                     showPrev = Int(k, "Prev", 1) != 0;
                     userHidden = Int(k, "Hidden", 0) != 0;
                 }
+                if (fromOld) SaveSettings();
             }
             catch { }
         }
@@ -480,6 +511,27 @@ namespace PrayerTimesTaskbar
                     else k.DeleteValue(RunName, false);
                     if (a != null) a.DeleteValue(RunName, false);
                 }
+            }
+            catch { }
+        }
+
+        // Replace the old version's startup entry with ours, unless it was switched off in Task Manager.
+        void MoveStartup()
+        {
+            try
+            {
+                bool on;
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                using (RegistryKey a = Registry.CurrentUser.OpenSubKey(ApprovedKey, true))
+                {
+                    if (k == null || k.GetValue(Old.RunName) == null) return;
+                    byte[] state = a == null ? null : a.GetValue(Old.RunName) as byte[];
+                    on = state == null || state.Length == 0 || (state[0] & 1) == 0;
+                    k.DeleteValue(Old.RunName, false);
+                    if (a != null) a.DeleteValue(Old.RunName, false);
+                    if (k.GetValue(RunName) != null) return;
+                }
+                if (on) SetStartup(true);
             }
             catch { }
         }
@@ -573,7 +625,7 @@ namespace PrayerTimesTaskbar
 
         void RefreshMenu()
         {
-            miHeader.Text = "\u0645\u0648\u0627\u0642\u064A\u062A \u0627\u0644\u0635\u0644\u0627\u0629 \u00B7 " + Cities[city].Name;
+            miHeader.Text = "\u0635\u0641\u0651 \u00B7 " + Cities[city].Name;
             for (int i = 0; i < miCities.Length; i++) miCities[i].Checked = i == city;
             for (int i = 0; i < 3; i++) miRows[i].Checked = rows == i + 1;
             miPrev.Checked = showPrev;
@@ -584,23 +636,12 @@ namespace PrayerTimesTaskbar
             miStartup.Checked = StartupOn();
         }
 
-        Icon MakeIcon()
+        // The exe's own icon (32512 is the number the compiler gives it), at the size the tray wants.
+        static Icon TrayIcon()
         {
-            using (Bitmap b = new Bitmap(32, 32, PixelFormat.Format32bppArgb))
-            {
-                using (Graphics g = Graphics.FromImage(b))
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.Clear(Color.Transparent);
-                    using (SolidBrush br = new SolidBrush(light ? Color.FromArgb(40, 40, 40) : Color.FromArgb(240, 240, 240))) g.FillEllipse(br, 3, 3, 26, 26);
-                    g.CompositingMode = CompositingMode.SourceCopy;
-                    using (SolidBrush cut = new SolidBrush(Color.Transparent)) g.FillEllipse(cut, 10, 0, 24, 24);
-                }
-                IntPtr h = b.GetHicon();
-                Icon ic = (Icon)Icon.FromHandle(h).Clone();
-                N.DestroyIcon(h);
-                return ic;
-            }
+            Size z = SystemInformation.SmallIconSize;
+            IntPtr h = N.LoadImage(N.GetModuleHandle(null), new IntPtr(32512), 1, z.Width, z.Height, 0);
+            return h == IntPtr.Zero ? SystemIcons.Application : Icon.FromHandle(h);
         }
 
         // ------------------------------------------------ placement / visibility
@@ -854,6 +895,9 @@ namespace PrayerTimesTaskbar
         // ------------------------------------------------ drawing
         static readonly SolidBrush Ink = new SolidBrush(Color.White), InkDim = new SolidBrush(Color.FromArgb(170, 255, 255, 255)),
                                    Shade = new SolidBrush(Color.FromArgb(100, 0, 0, 0)), ShadeDim = new SolidBrush(Color.FromArgb(66, 0, 0, 0));
+        static readonly SolidBrush Accent = new SolidBrush(Gold); // the dot of the current prayer
+        static Color Gold { get { return Color.FromArgb(0xEB, 0xC2, 0x7A); } }
+        static Color Carpet { get { return Color.FromArgb(0x6B, 0x1F, 0x2A); } }
         bool light; // the taskbar is light, so write in dark
 
         void ReadTheme()
@@ -867,13 +911,13 @@ namespace PrayerTimesTaskbar
             catch { light = false; }
             if (light == was) return;
             ApplyTheme();
-            if (tray != null) { Icon old = tray.Icon; tray.Icon = MakeIcon(); if (old != null) old.Dispose(); }
         }
 
         void ApplyTheme()
         {
             Color c = light ? Color.FromArgb(26, 26, 26) : Color.White;
             Ink.Color = c; InkDim.Color = Color.FromArgb(light ? 190 : 170, c);
+            Accent.Color = light ? Carpet : Gold;
             listFocus = -1;
         }
 
@@ -912,7 +956,7 @@ namespace PrayerTimesTaskbar
                 Txt(g, H12(ev[i]), f, !cur, new RectangleF(lx, y, timeW, rowH), FTime);
                 Txt(g, PName(ev[i], evIdx[i]), f, !cur, new RectangleF(lx + timeW + S(8), y, nameW, rowH), FName);
                 float d = S(7), dx = lx + timeW + S(8) + nameW + S(8) + d / 2, cy = y + rowH / 2f;
-                if (cur) g.FillEllipse(Ink, dx - d / 2, cy - d / 2, d, d);
+                if (cur) g.FillEllipse(Accent, dx - d / 2, cy - d / 2, d, d);
                 else
                     using (Pen p = new Pen(InkDim, Math.Max(1f, sc))) g.DrawEllipse(p, dx - d / 2 + 0.5f, cy - d / 2 + 0.5f, d - 1, d - 1);
             }
@@ -1032,7 +1076,7 @@ namespace PrayerTimesTaskbar
 
     static class Program
     {
-        public static readonly int ShowMessage = N.RegisterWindowMessage("PrayerTimesTaskbar_Show");
+        public static readonly int ShowMessage = N.RegisterWindowMessage("Saff_Show");
 
         [STAThread]
         static void Main(string[] args)
@@ -1045,12 +1089,18 @@ namespace PrayerTimesTaskbar
             }
 #endif
             bool created;
-            using (Mutex m = new Mutex(true, "PrayerTimesTaskbar_SingleInstance", out created))
+            using (Mutex m = new Mutex(true, "Saff_SingleInstance", out created))
             {
                 if (!created) { Bar.WakeOther(); return; }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new Bar());
+                // Holding the old version's lock too stops it from starting next to us.
+                bool alone;
+                using (Mutex old = new Mutex(false, Old.Mutex, out alone))
+                {
+                    if (!alone) Bar.CloseOld();
+                    Application.Run(new Bar());
+                }
             }
         }
     }
