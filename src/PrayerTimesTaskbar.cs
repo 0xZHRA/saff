@@ -32,6 +32,8 @@ namespace PrayerTimesTaskbar
         [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int W, H; public SIZE(int w, int h) { W = w; H = h; } }
         [StructLayout(LayoutKind.Sequential, Pack = 1)] public struct BLEND { public byte Op, Flags, Alpha, Format; }
 
+        [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int Size; public RECT Mon, Work; public uint Flags; }
+        [StructLayout(LayoutKind.Sequential)] public struct APPBAR { public int Size; public IntPtr Hwnd; public uint Msg, Edge; public RECT Rc; public IntPtr LParam; }
         [StructLayout(LayoutKind.Sequential)] public struct BITMAPINFO { public int Size, W, H; public short Planes, Bits; public int Comp, SizeImg, Xppm, Yppm, Used, Important, Color0; }
 
         [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string n);
@@ -43,6 +45,13 @@ namespace PrayerTimesTaskbar
         [DllImport("user32.dll")] public static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref POINT pd, ref SIZE sz, IntPtr src, ref POINT ps, int key, ref BLEND b, int flags);
         [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+        [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+        [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+        [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+        [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(uint msg, ref APPBAR d);
         [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
         [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
         [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr dc);
@@ -567,18 +576,35 @@ namespace PrayerTimesTaskbar
             Render();
         }
 
+        // Something fullscreen on the taskbar's own monitor. It still counts while you work on another monitor.
+        IntPtr fsWnd;
         bool FullscreenApp()
         {
             IntPtr fg = N.GetForegroundWindow();
-            if (fg == IntPtr.Zero || fg == Handle) return false;
+            if (fg == IntPtr.Zero) return fsWnd != IntPtr.Zero;
+            IntPtr mon = N.MonitorFromWindow(N.FindWindow("Shell_TrayWnd", null), 1);
+            if (N.MonitorFromWindow(fg, 2) == mon) fsWnd = Covers(fg, mon) ? fg : IntPtr.Zero;
+            else if (fsWnd != IntPtr.Zero && !(N.IsWindowVisible(fsWnd) && !N.IsIconic(fsWnd) && Covers(fsWnd, mon))) fsWnd = IntPtr.Zero;
+            return fsWnd != IntPtr.Zero;
+        }
+
+        bool Covers(IntPtr h, IntPtr mon)
+        {
+            N.RECT r;
+            N.MONITORINFO mi = new N.MONITORINFO(); mi.Size = 40;
+            if (h == Handle || !N.GetWindowRect(h, out r) || !N.GetMonitorInfo(mon, ref mi)) return false;
+            if (r.L > mi.Mon.L || r.T > mi.Mon.T || r.R < mi.Mon.R || r.B < mi.Mon.B) return false;
             System.Text.StringBuilder c = new System.Text.StringBuilder(64);
-            N.GetClassName(fg, c, 64);
+            N.GetClassName(h, c, 64);
             string cls = c.ToString();
             if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd") return false;
-            N.RECT r;
-            if (!N.GetWindowRect(fg, out r)) return false;
-            Rectangle s = Screen.FromHandle(fg).Bounds;
-            return r.L <= s.Left && r.T <= s.Top && r.R >= s.Right && r.B >= s.Bottom;
+            // with an auto-hide taskbar, an ordinary maximised window covers the whole monitor too
+            if (N.IsZoomed(h) && (N.GetWindowLong(h, -16) & 0xC00000) == 0xC00000)
+            {
+                N.APPBAR ab = new N.APPBAR(); ab.Size = Marshal.SizeOf(typeof(N.APPBAR));
+                if (((long)N.SHAppBarMessage(4, ref ab) & 1) != 0) return false;
+            }
+            return true;
         }
 
         void Sync()
