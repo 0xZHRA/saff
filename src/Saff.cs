@@ -22,8 +22,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Saff")]
 [assembly: AssemblyDescription("Prayer times, in line on your taskbar.")]
 [assembly: AssemblyCopyright("0xZHRA, MIT License. Tajawal font: Boutros International, SIL Open Font License 1.1.")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.0.1.0")]
+[assembly: AssemblyFileVersion("2.0.1.0")]
 
 namespace Saff
 {
@@ -110,6 +110,17 @@ namespace Saff
             return noon + (ccw ? -tt : tt);
         }
 
+        // The official tables take the Sun's position for Fajr from the end of the day, and noon from the middle of it.
+        // Working it out for the moment of dawn itself gives a time up to a minute away from theirs.
+        static double FajrTime()
+        {
+            double de, eq, skip;
+            Sun(jDate + 1, out de, out skip);
+            Sun(jDate + 0.5, out skip, out eq);
+            double x = (-Sin(18.5) - Sin(de) * Sin(lat)) / (Cos(de) * Cos(lat));
+            return Fix(12 - eq, 24) - D(Math.Acos(Math.Max(-1, Math.Min(1, x)))) / 15;
+        }
+
         static double AsrTime(double factor, double t)
         {
             double de, eq;
@@ -136,14 +147,19 @@ namespace Saff
                 double[] p = new double[5];
                 for (int i = 0; i < 5; i++) p[i] = t[i] / 24;
                 t = new double[] {
-                    AngleTime(18.5, p[0], true),
+                    FajrTime(),
                     AngleTime(0.833, p[1], true),
                     MidDay(p[2]),
                     AsrTime(1, p[3]),
                     AngleTime(0.833, p[4], false) };
             }
             DateTime[] r = new DateTime[6];
-            for (int i = 0; i < 5; i++) r[i] = day.Date.AddMinutes(Math.Round((t[i] + tz - lng / 15) * 60));
+            // Like the official tables: round prayers up and sunrise down.
+            for (int i = 0; i < 5; i++)
+            {
+                double min = (t[i] + tz - lng / 15) * 60;
+                r[i] = day.Date.AddMinutes(i == 1 ? Math.Floor(min) : Math.Ceiling(min));
+            }
             r[5] = r[4].AddMinutes(ramadan ? 120 : 90);
             return r;
         }

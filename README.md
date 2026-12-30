@@ -79,7 +79,7 @@ Measured on Windows 11 with an Intel Core i7-12700H. See [docs/PERFORMANCE.md](d
 
 Saff uses the **Umm al-Qura** method: Fajr at 18.5°, Asr when a shadow is as long as its object (shadow factor 1), and Isha 90 minutes after Maghrib (120 in Ramadan). Elevation is not included.
 
-Checked against 750 times for 5 cities from a published copy of the official 2026 tables, it was never more than 1 minute off. A minute or two of difference from your local mosque is normal.
+Times are rounded the way the official tables do it. Checked against 750 times for 5 cities from a published copy of the 2026 tables, 96% matched exactly and none was more than 1 minute off. A minute or two of difference from your local mosque is normal.
 
 It covers Saudi cities only (UTC+3). Prayer times stay in Saudi time whatever time zone your PC uses.
 
